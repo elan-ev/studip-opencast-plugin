@@ -40,20 +40,24 @@ class ScheduleBulk extends OpencastController
         set_time_limit(1800);
         foreach ($termin_ids as $termin_id) {
             $result = false;
-            switch ($action) {
-                case 'live':
-                    $result = ScheduleHelper::scheduleEventForSeminar($course_id, $termin_id, true);
-                    break;
-                case 'schedule':
-                    $result = ScheduleHelper::scheduleEventForSeminar($course_id, $termin_id);
-                    break;
-                case 'unschedule':
-                    $result = !ScheduleHelper::hasScheduledRecordingsForDate($course_id, $termin_id)
-                        || ScheduleHelper::deleteEventForSeminar($course_id, $termin_id);
-                    break;
-                case 'update':
-                    $result = ScheduleHelper::updateEventForSeminar($course_id, $termin_id, null, null, true, true);
-                    break;
+            try {
+                switch ($action) {
+                    case 'live':
+                        $result = ScheduleHelper::scheduleEventForSeminar($course_id, $termin_id, true, null, false, $json['room_scenes'][$termin_id] ?? []);
+                        break;
+                    case 'schedule':
+                        $result = ScheduleHelper::scheduleEventForSeminar($course_id, $termin_id, false, null, false, $json['room_scenes'][$termin_id] ?? []);
+                        break;
+                    case 'unschedule':
+                        $result = !ScheduleHelper::hasScheduledRecordingsForDate($course_id, $termin_id)
+                            || ScheduleHelper::deleteEventForSeminar($course_id, $termin_id);
+                        break;
+                    case 'update':
+                        $result = ScheduleHelper::updateEventForSeminar($course_id, $termin_id, null, null, true, true);
+                        break;
+                }
+            } catch (\InvalidArgumentException $exception) {
+                $result = false;
             }
             if (!$result) {
                 $date = new \CourseDate($termin_id);

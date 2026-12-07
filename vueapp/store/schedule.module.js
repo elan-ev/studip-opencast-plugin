@@ -64,25 +64,27 @@ const actions = {
             });
     },
 
-    async schedule(context, termin_id) {
+    async schedule(context, params) {
+        const termin_id = params?.termin_id ?? params;
         let $cid = context.rootState.opencast.cid;
         if ($cid == null) {
             return;
         }
         context.commit('setScheduleLoading', true);
-        return ApiService.post('schedule/' + $cid + '/' + termin_id)
+        return ApiService.post('schedule/' + $cid + '/' + termin_id, { room_scenes: params?.room_scenes ?? {} })
             .finally(() => {
                 context.commit('setScheduleLoading', false);
             });
     },
 
-    async scheduleLive(context, termin_id) {
+    async scheduleLive(context, params) {
+        const termin_id = params?.termin_id ?? params;
         let $cid = context.rootState.opencast.cid;
         if ($cid == null) {
             return;
         }
         context.commit('setScheduleLoading', true);
-        return ApiService.post('schedule/' + $cid + '/' + termin_id, {livestream: true}).finally(() => {
+        return ApiService.post('schedule/' + $cid + '/' + termin_id, {livestream: true, room_scenes: params?.room_scenes ?? {}}).finally(() => {
                 context.commit('setScheduleLoading', false);
             });
     },

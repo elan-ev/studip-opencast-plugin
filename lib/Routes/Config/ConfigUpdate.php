@@ -40,11 +40,13 @@ class ConfigUpdate extends OpencastController
             foreach ($json['resources'] as $resource) {
                 if (!empty($resource['capture_agent'])) {
                     try {
-                        ScheduleHelper::addUpdateResource($resource['id'], $resource['config_id'], $resource['capture_agent'], $resource['workflow_id'], $resource['livestream_workflow_id']);
+                        ScheduleHelper::addUpdateResource($resource['id'], $resource['config_id'], $resource['capture_agent'], $resource['workflow_id'], $resource['livestream_workflow_id'], $resource['room_scenes'] ?? null);
                     } catch (\Throwable $th) {
                         $messages[] = [
                             'type' => 'error',
-                            'text' => sprintf(_('Capture Agent für (%s) konnte nicht gespeichert werden!'), "{$resource['name']}")
+                            'text' => $th instanceof \InvalidArgumentException
+                                ? $th->getMessage()
+                                : sprintf(_('Capture Agent für (%s) konnte nicht gespeichert werden!'), "{$resource['name']}")
                         ];
                     }
                 } else {

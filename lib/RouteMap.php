@@ -123,6 +123,9 @@ class RouteMap
         // TODO: Is this a duplicate of `/playlists/{token}/courses`?
         $group->get("/courses/videos/playlist/{token}", Routes\Course\CourseListForPlaylistVideos::class);
 
+        // Room scene previews (session authentication also works for <img> requests).
+        $group->get("/room-scenes/{resource_id}/{scene_id}/image", Routes\RoomScenes\SceneImage::class);
+
         // Schedule
         $group->get("/schedule/{course_id}/{termin_id}", Routes\Schedule\ScheduleShow::class);
         $group->post("/schedule/{course_id}/{termin_id}", Routes\Schedule\ScheduleAdd::class);

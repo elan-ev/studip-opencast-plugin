@@ -6,13 +6,13 @@
             :confirmClass="'accept'"
             :closeText="$gettext('Abbrechen')"
             :closeClass="'cancel'"
-            height="415"
-            width="500"
+            height="650"
+            width="650"
             @confirm="acceptChanges"
             @close="close"
         >
             <template v-slot:dialogContent>
-                <form class="default" @submit="acceptChanges" ref="formRef">
+                <form class="default" @submit.prevent="acceptChanges" ref="formRef">
                     <fieldset>
                         <label>
                             <span>{{ $gettext('Raum') }}</span>
@@ -78,6 +78,45 @@
                             </select>
                         </label>
                     </fieldset>
+                    <fieldset>
+                        <legend>{{ $gettext('Raumszenen') }}</legend>
+                        <label>
+                            <span class="required">{{ $gettext('Workflow-Parameter') }}</span>
+                            <input v-model="editing_resource.room_scenes.parameter" required pattern="[a-zA-Z][a-zA-Z0-9_.-]{0,127}" maxlength="128">
+                        </label>
+                        <MessageBox v-if="imageError" type="error" @hide="imageError = ''">{{ imageError }}</MessageBox>
+                        <p v-if="imagesLoading" role="status">{{ $gettext('Vorschaubild wird geladen …') }}</p>
+                        <fieldset v-for="(scene, index) in editing_resource.room_scenes.scenes" :key="index">
+                            <legend>{{ scene.title || $gettext('Neue Szene') }}</legend>
+                            <label>
+                                <span class="required">{{ $gettext('Technische Kennung') }}</span>
+                                <input v-model="scene.id" required pattern="[a-zA-Z0-9_-]{1,128}" maxlength="128">
+                            </label>
+                            <label>
+                                <span class="required">{{ $gettext('Titel') }}</span>
+                                <input v-model="scene.title" required>
+                            </label>
+                            <label>
+                                <span>{{ $gettext('Vorschaubild (optional)') }}</span>
+                                <input type="file" accept="image/png,image/jpeg,image/webp"
+                                    :disabled="imagesLoading > 0" @change="uploadImage($event, scene)">
+                            </label>
+                            <p>{{ $gettext('PNG, JPEG oder WebP, maximal 1 MiB und 4096 × 4096 Pixel.') }}</p>
+                            <div v-if="scene.image" class="oc-scene-preview">
+                                <img :src="scene.image" :alt="scene.title">
+                                <StudipButton icon="trash" type="button" :disabled="imagesLoading > 0" @click="scene.image = ''">
+                                    {{ $gettext('Vorschaubild löschen') }}
+                                </StudipButton>
+                            </div>
+                            <label>
+                                <input type="radio" name="default-scene" :value="scene.id"
+                                    v-model="editing_resource.room_scenes.default" :required="true">
+                                {{ $gettext('Standard-Szene') }}
+                            </label>
+                            <StudipButton type="button" icon="trash" :disabled="imagesLoading > 0" @click="removeScene(index)">{{ $gettext('Szene entfernen') }}</StudipButton>
+                        </fieldset>
+                        <StudipButton type="button" icon="add" @click="addScene">{{ $gettext('Szene hinzufügen') }}</StudipButton>
+                    </fieldset>
                 </form>
             </template>
         </StudipDialog>
@@ -86,6 +125,8 @@
 
 <script setup>
 import StudipDialog from '@studip/StudipDialog';
+import StudipButton from '@studip/StudipButton.vue';
+import MessageBox from '@/components/MessageBox.vue';
 import { useStore } from "vuex";
 import { useGettext } from 'vue3-gettext';
 
@@ -108,6 +149,8 @@ defineComponent({
 });
 
 const formRef = ref();
+const imageError = ref('');
+const imagesLoading = ref(0);
 
 const config_list = computed(() => {
     return store.getters.config_list;
@@ -187,8 +230,55 @@ const compiledWDList = (resource_obj) => {
     return workflows;
 };
 
+const uploadImage = async (event, scene) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+        return;
+    }
+    imageError.value = '';
+    imagesLoading.value++;
+    try {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1024 * 1024) {
+            throw new Error($gettext('Bitte ein PNG-, JPEG- oder WebP-Bild mit höchstens 1 MiB wählen.'));
+        }
+        const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error($gettext('Das Vorschaubild konnte nicht gelesen werden.')));
+            reader.readAsDataURL(file);
+        });
+        await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => image.naturalWidth <= 4096 && image.naturalHeight <= 4096
+                ? resolve()
+                : reject(new Error($gettext('Das Vorschaubild darf maximal 4096 × 4096 Pixel groß sein.')));
+            image.onerror = () => reject(new Error($gettext('Die Datei ist kein gültiges Vorschaubild.')));
+            image.src = data;
+        });
+        scene.image = data;
+    } catch (error) {
+        imageError.value = error.message;
+    } finally {
+        imagesLoading.value--;
+        // Allow choosing the same file again after deleting or replacing it.
+        event.target.value = '';
+    }
+};
+
+const addScene = () => {
+    editing_resource.value.room_scenes.scenes.push({ id: '', title: '', image: '' });
+};
+
+const removeScene = (index) => {
+    const config = editing_resource.value.room_scenes;
+    const [removed] = config.scenes.splice(index, 1);
+    if (config.default === removed.id) {
+        config.default = config.scenes[0]?.id ?? '';
+    }
+};
+
 const acceptChanges = () => {
-    if (!formRef.value.reportValidity()) {
+    if (imagesLoading.value || !formRef.value.reportValidity()) {
         return false;
     }
 
@@ -259,3 +349,8 @@ const close = () => {
     store.dispatch('closeSchedulingEditModal');
 };
 </script>
+
+<style scoped>
+.oc-scene-preview { margin-bottom: 1em; }
+.oc-scene-preview img { display: block; max-width: 100%; max-height: 180px; margin-bottom: 0.5em; }
+</style>

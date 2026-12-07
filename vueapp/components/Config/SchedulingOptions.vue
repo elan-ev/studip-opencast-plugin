@@ -310,6 +310,7 @@ export default {
             // It is important to make a non-reactive version of selected resource.
             let tempResource = JSON.parse(JSON.stringify(selected_resource));
             // We need to ensure that config_id is int for further comparisons!
+            tempResource.room_scenes ??= { parameter: 'room_scene', default: '', scenes: [] };
             tempResource.config_id = parseInt(tempResource.config_id, 10);
             this.$store.dispatch('openSchedulingEditModal', tempResource);
         },

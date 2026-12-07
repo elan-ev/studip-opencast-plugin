@@ -38,6 +38,23 @@ class SchedulerClient extends RestClient
     }
 
     /**
+     * Apply a domain-level room scene through the current Opencast transport.
+     * Scheduling callers do not need to know workflow-property serialization.
+     */
+    public function updateEventWithRoomScene($event_id, $scene, $parameter, $start = 0, $end = 0,
+        $agent = '', $agentparameters = '')
+    {
+        $mapping = RoomSceneMapping::map($scene, $parameter);
+        if ($mapping['agent_parameters'] !== '' && $agentparameters !== '' && substr($agentparameters, -1) !== "\n") {
+            $agentparameters .= "\n";
+        }
+        return $this->updateEvent(
+            $event_id, $start, $end, $agent, '', '',
+            $mapping['workflow_properties'], $agentparameters . $mapping['agent_parameters']
+        );
+    }
+
+    /**
      * Updates an event
      *
      * @param string $event_id the event id
@@ -58,9 +75,9 @@ class SchedulerClient extends RestClient
             $start,
             $end,
             $agent,
-            '',
-            '',
-            '',
+            $users,
+            $mediaPackage,
+            $wfproperties,
             $agentparameters
         );
 

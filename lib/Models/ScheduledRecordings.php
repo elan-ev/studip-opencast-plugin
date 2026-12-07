@@ -44,7 +44,8 @@ class ScheduledRecordings extends \SimpleORMap
         $event_id,
         $status = 'scheduled',
         $workflow_id = 'full',
-        $is_livestream = false)
+        $is_livestream = false,
+        $room_scene = null)
     {
         if (!empty($seminar_id) && !empty($resource_id) && !empty($date_id)) {
             if (!$scheduled_recording = self::getScheduleRecording($seminar_id, $resource_id, $date_id)) {
@@ -69,6 +70,7 @@ class ScheduledRecordings extends \SimpleORMap
                     'event_id',
                     'status',
                     'workflow_id',
+                    'room_scene',
                     'is_livestream'
                 )
             );

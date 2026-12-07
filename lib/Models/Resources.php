@@ -39,11 +39,15 @@ class Resources extends \SimpleORMap
      * @return bool
      * @throws Exception
      */
-    public static function setResource($resource_id, $config_id, $capture_agent, $workflow_id, $livestream_workflow_id)
+    public static function setResource($resource_id, $config_id, $capture_agent, $workflow_id, $livestream_workflow_id, $room_scenes = null)
     {
         if (!empty($config_id) && !empty($capture_agent) && !empty($resource_id)) {
             if (!$resource = self::findByResource_id($resource_id)) {
                 $resource = new self();
+            }
+
+            if ($room_scenes !== null) {
+                $resource->room_scenes = json_encode(RoomScenes::validate($room_scenes));
             }
 
             $resource->setData(compact('config_id', 'resource_id', 'capture_agent', 'workflow_id', 'livestream_workflow_id'));

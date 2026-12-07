@@ -38,7 +38,13 @@ class ScheduleAdd extends OpencastController
             'text' => _('Aufzeichnung konnte nicht geplant werden.')
         ];
 
-        if (ScheduleHelper::scheduleEventForSeminar($course_id, $termin_id, $livestream)) {
+        try {
+            $success = ScheduleHelper::scheduleEventForSeminar($course_id, $termin_id, $livestream, null, false, $json['room_scenes'] ?? []);
+        } catch (\InvalidArgumentException $exception) {
+            throw new Error($exception->getMessage(), 422);
+        }
+
+        if ($success) {
             $message = [
                 'type' => 'success',
                 'text' => _('Aufzeichnung wurde geplant.')

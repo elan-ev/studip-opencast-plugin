@@ -282,6 +282,7 @@ class ScheduleHelper
                 'config_id' => !empty($assigned_ca) ? $assigned_ca->config_id : '',
                 'workflow_id' => !empty($assigned_wd) ? $assigned_wd->id : '',
                 'livestream_workflow_id' => !empty($assigned_livestream_wd) ? $assigned_livestream_wd->id : '',
+                'room_scenes' => RoomScenes::forResource($assigned_resource),
             ];
         }
 
@@ -532,10 +533,11 @@ class ScheduleHelper
      * @param bool $livestream - indicator to schedule the event with livestream capability
      * @param string|null $resource_id - optional resource identifier
      * @param bool $replace_existing - whether an existing local record may be replaced
+     * @param array $room_scenes selected scene IDs keyed by resource ID
      *
      * @return bool success or not
      */
-    public static function scheduleEventForSeminar($course_id, $termin_id, $livestream = false, $resource_id = null, $replace_existing = false)
+    public static function scheduleEventForSeminar($course_id, $termin_id, $livestream = false, $resource_id = null, $replace_existing = false, $room_scenes = [])
     {
         $date = new \CourseDate($termin_id);
         $room_bookings = self::getSchedulableRoomBookings($course_id, $date, $livestream, $resource_id);
@@ -544,6 +546,16 @@ class ScheduleHelper
             return false;
         }
 
+        if (!is_array($room_scenes)) {
+            throw new \InvalidArgumentException('Ungültige Raumszenenauswahl.');
+        }
+        // Validate every selection before creating any remote recordings.
+        foreach ($room_bookings as $room_booking) {
+            $id = self::getRoomBookingValue($room_booking['booking'], 'resource_id');
+            if (!$replace_existing || isset($room_scenes[$id])) {
+                RoomScenes::resolve(RoomScenes::forResource($room_booking['resource']), $room_scenes[$id] ?? null);
+            }
+        }
         $success = true;
         foreach ($room_bookings as $room_booking) {
             $success = self::scheduleEventForRoomBooking(
@@ -552,7 +564,8 @@ class ScheduleHelper
                 $room_booking['booking'],
                 $room_booking['resource'],
                 $livestream,
-                $replace_existing
+                $replace_existing,
+                $room_scenes[self::getRoomBookingValue($room_booking['booking'], 'resource_id')] ?? null
             ) && $success;
         }
 
@@ -571,13 +584,19 @@ class ScheduleHelper
      *
      * @return bool
      */
-    private static function scheduleEventForRoomBooking($course_id, $termin_id, $room_booking, $oc_resource, $livestream = false, $replace_existing = false)
+    private static function scheduleEventForRoomBooking($course_id, $termin_id, $room_booking, $oc_resource, $livestream = false, $replace_existing = false, $room_scene = null)
     {
         $resource_id = self::getRoomBookingValue($room_booking, 'resource_id');
-        if (!$replace_existing && ScheduledRecordings::checkScheduled($course_id, $resource_id, $termin_id)) {
+        $existing = ScheduledRecordings::checkScheduled($course_id, $resource_id, $termin_id);
+        if (!$replace_existing && $existing) {
             return true;
         }
 
+        $scene_config = RoomScenes::forResource($oc_resource);
+        // Cron may recreate a missing remote event; retain its saved scene snapshot.
+        $room_scene = $replace_existing && $room_scene === null && isset($existing['room_scene'])
+            ? $existing['room_scene']
+            : RoomScenes::resolve($scene_config, $room_scene);
         $ingest_client = IngestClient::getInstance($oc_resource['config_id']);
         $media_package = $ingest_client->createMediaPackage();
         $metadata      = self::createEventMetadata($course_id, $resource_id, $oc_resource['config_id'], $termin_id, null, $livestream, $room_booking);
@@ -588,7 +607,14 @@ class ScheduleHelper
         if ($result) {
             $xml = simplexml_load_string($media_package);
             $event_id = (string)$xml['id'];
-            $scheduled = self::scheduleRecording($course_id, $resource_id, $termin_id, $event_id, $livestream, $room_booking);
+            $scheduler_client = SchedulerClient::getInstance($oc_resource['config_id']);
+            if ($room_scene !== null && !$scheduler_client->updateEventWithRoomScene(
+                $event_id, $room_scene, $scene_config['parameter']
+            )) {
+                $scheduler_client->deleteEvent($event_id);
+                return false;
+            }
+            $scheduled = self::scheduleRecording($course_id, $resource_id, $termin_id, $event_id, $livestream, $room_booking, $room_scene);
             if ($scheduled) {
                 // Create the video if it is livestream.
                 if ($livestream) {
@@ -630,7 +656,7 @@ class ScheduleHelper
      *
      * @return boolean success
      */
-    private static function scheduleRecording($course_id, $resource_id, $date_id, $event_id, $livestream, $room_booking = null)
+    private static function scheduleRecording($course_id, $resource_id, $date_id, $event_id, $livestream, $room_booking = null, $room_scene = null)
     {
         global $user;
 
@@ -667,7 +693,8 @@ class ScheduleHelper
             $event_id,
             'scheduled',
             $workflow_id,
-            $livestream
+            $livestream,
+            $room_scene
         );
 
         return $success;
@@ -749,7 +776,14 @@ class ScheduleHelper
             . 'capture.device.names=' . $device_names . "\n"
             . 'org.opencastproject.workflow.definition=' . $workflow . "\n";
 
+        $scene_config = RoomScenes::forResource($ca);
+        $scene = $event_id ? ScheduledRecordings::find($event_id)['room_scene'] : null;
+        // Preserve explicit selections even if administrators later remove a scene.
+        $scene = $scene ?? RoomScenes::resolve($scene_config);
+
         return [
+            'room_scene' => $scene,
+            'room_scene_parameter' => $scene_config['parameter'],
             'device_capabilities' => $device_names,
             'dublincore'          => $dublincore,
             'agentparameters'     => $agentparameters,
@@ -960,14 +994,13 @@ class ScheduleHelper
 
         $scheduler_client = SchedulerClient::getInstance($resource_obj['config_id']);
 
-        $result = $scheduler_client->updateEvent(
+        $result = $scheduler_client->updateEventWithRoomScene(
             $event_id,
+            $metadata['room_scene'],
+            $metadata['room_scene_parameter'],
             $start,
             $end,
             $agent,
-            '',
-            '',
-            '',
             $agentparameters
         );
 
@@ -1022,6 +1055,18 @@ class ScheduleHelper
                 }
             }
 
+            $date_obj['scene_resources'] = [];
+            foreach ($configured_bookings as $booking) {
+                $rid = self::getRoomBookingValue($booking['booking'], 'resource_id');
+                $scene_config = RoomScenes::forResource($booking['resource']);
+                if (count($scene_config['scenes']) >= 2) {
+                    $date_obj['scene_resources'][] = [
+                        'resource_id' => $rid,
+                        'name' => \Resource::find($rid)->name ?? '',
+                        'config' => RoomScenes::forScheduling($scene_config),
+                    ];
+                }
+            }
             $date_obj['resource_id'] = $resource_id;
             $allow_bulk = false;
             if (!empty($configured_bookings) && ((int)$d['date'] > time())) {
@@ -1231,7 +1276,7 @@ class ScheduleHelper
      *
      * @return bool
      */
-    public static function addUpdateResource($resource_id, $config_id, $capture_agent, $workflow_id, $livestream_workflow_id)
+    public static function addUpdateResource($resource_id, $config_id, $capture_agent, $workflow_id, $livestream_workflow_id, $room_scenes = null)
     {
         // We take the current resource obj to use its data for deleteEventForSeminar,
         // to make sure that server config id is correct!
@@ -1241,7 +1286,7 @@ class ScheduleHelper
         $server_ca_has_been_changed = (int) $ex_resource_obj['config_id'] !== (int) $config_id;
 
         // We Update the resource first.
-        $success = Resources::setResource($resource_id, $config_id, $capture_agent, $workflow_id, $livestream_workflow_id);
+        $success = Resources::setResource($resource_id, $config_id, $capture_agent, $workflow_id, $livestream_workflow_id, $room_scenes);
         // If is updated.
         if ($success) {
             // We loop through current recorded with this recourse to update or delete them!

@@ -63,7 +63,29 @@
                             </td>
                         </template>
                     </template>
-                    <td>{{ date.title }}</td>
+                    <td>
+                        {{ date.title }}
+                        <form v-if="date.actions?.schedule && date.scene_resources?.length" class="default" @submit.prevent>
+                            <fieldset v-for="resource in date.scene_resources" :key="resource.resource_id" class="oc-room-scenes">
+                                <legend>{{ $gettext('Raumszene') }}: {{ resource.name }}</legend>
+                                <label>
+                                    <input type="radio" :name="`scene-${date.termin_id}-${resource.resource_id}`" value=""
+                                        :checked="!selectedScenes[date.termin_id]?.[resource.resource_id]"
+                                        @change="selectScene(date.termin_id, resource.resource_id, '')"
+                                        :disabled="isActionRunning(date.termin_id)">
+                                    {{ $gettext('Standard verwenden') }} ({{ resource.config.scenes.find(scene => scene.id === resource.config.default)?.title }})
+                                </label>
+                                <label v-for="scene in resource.config.scenes" :key="scene.id" class="oc-room-scene">
+                                    <input type="radio" :name="`scene-${date.termin_id}-${resource.resource_id}`" :value="scene.id"
+                                        :checked="selectedScenes[date.termin_id]?.[resource.resource_id] === scene.id"
+                                        @change="selectScene(date.termin_id, resource.resource_id, scene.id)"
+                                        :disabled="isActionRunning(date.termin_id)">
+                                    <span>{{ scene.title }}</span>
+                                    <img v-if="scene.image" :src="sceneImageUrl(resource.resource_id, scene.id)" :alt="scene.title" loading="lazy" referrerpolicy="no-referrer">
+                                </label>
+                            </fieldset>
+                        </form>
+                    </td>
                     <td class="oc-schedule-status">
                         <span v-if="date.status?.info" :title="date.status.title" :class="[date.status?.info_class]">{{ date.status.info }}</span>
                         <StudipIcon v-else :shape="date.status.shape" :role="date.status.role" :title="date.status.title"/>
@@ -161,6 +183,7 @@ export default {
 
     data() {
         return {
+            selectedScenes: {},
             sliderRefs: [],
             bulkRefs: [],
             bulkAction: '',
@@ -191,6 +214,13 @@ export default {
     },
 
     methods: {
+        sceneImageUrl(resourceId, sceneId) {
+            return window.OpencastPlugin.API_URL.replace(/\/$/, '')
+                + '/room-scenes/' + encodeURIComponent(resourceId) + '/' + encodeURIComponent(sceneId) + '/image';
+        },
+        selectScene(terminId, resourceId, scene) {
+            this.selectedScenes[terminId] = { ...this.selectedScenes[terminId], [resourceId]: scene };
+        },
         performBulkAction() {
             if (!this.cid) {
                 // This should not have happened, if so, we do nothing.
@@ -216,6 +246,7 @@ export default {
             let params = {
                 action: this.bulkAction,
                 termin_ids: termin_ids,
+                room_scenes: this.selectedScenes,
             };
 
             this.$store.dispatch('clearMessages');
@@ -300,7 +331,10 @@ export default {
 
             this.$store.dispatch('clearMessages');
             this.setActionRunning(termin_id, true);
-            this.$store.dispatch(dispatchAction, termin_id).then(({ data }) => {
+            const params = ['schedule', 'scheduleLive'].includes(dispatchAction)
+                ? { termin_id, room_scenes: this.selectedScenes[termin_id] ?? {} }
+                : termin_id;
+            this.$store.dispatch(dispatchAction, params).then(({ data }) => {
                 let message = data?.message;
 
                 if (data?.message && dispatchAction != 'unschedule') {
@@ -427,3 +461,9 @@ export default {
     },
 }
 </script>
+
+<style scoped>
+.oc-room-scenes { margin-top: 0.75em; }
+.oc-room-scenes label { display: block; margin: 0.5em 0; }
+.oc-room-scene img { display: block; max-width: 220px; max-height: 130px; margin: 0.25em 0 0.5em 1.5em; }
+</style>
