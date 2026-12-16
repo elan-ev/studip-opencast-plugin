@@ -58,6 +58,9 @@ module.exports = {
       '@studip': path.resolve(__dirname, 'vueapp/components/Studip'),
     },
     extensions: ['.vue', '.js', '...'],
+    fallback: {
+      fs: false,
+    },
   },
   experiments: {
     css: true,
