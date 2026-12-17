@@ -18,6 +18,8 @@
 
 The Opencast plugin is using LTI and the Stud.IP User Provider to present the videos and enforce permissions. You need to configure your Opencast system to make this plugin work.
 
+Eine kurze deutschsprachige Anleitung zu Rollenabfrage, Netzwerkzugriff und Zertifikaten für Testsysteme steht unter [Stud.IP Role Provider](docs/STUDIP_ROLE_PROVIDER.md).
+
 Make sure you configure the admin nodes as well as all presentation nodes, or the plugin will not work correctly!
 
 ## Requirements
