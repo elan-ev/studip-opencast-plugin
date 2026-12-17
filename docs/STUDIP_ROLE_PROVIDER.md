@@ -44,6 +44,22 @@ Die Konfiguration auf Admin- und Präsentationsknoten berücksichtigen und Openc
 
 Die Hostnamen müssen von den jeweiligen Servern auflösbar und erreichbar sein. Auch die Browser der Benutzer brauchen Zugriff auf die eingebundenen Opencast-Dienste. Bei unterschiedlichen Domains ist außerdem die CORS-Konfiguration aus der Installationsanleitung erforderlich.
 
+### Verteiltes Setup: Admin, Ingest und Worker
+
+Bei mehreren Opencast-Servern richtet sich die Erreichbarkeit nach den dort bereitgestellten Diensten. Für HTTPS gelten jeweils Port 443 beziehungsweise die konfigurierten HTTPS-Ports:
+
+| Opencast-Knoten | Zugriff von Stud.IP bzw. Benutzerbrowsern auf Opencast | Zugriff des Knotens auf Stud.IP |
+| --- | --- | --- |
+| **Admin** | Der Stud.IP-Server muss die Verwaltungs-APIs erreichen. Browser müssen außerdem die dort genutzten LTI- und Weboberflächen erreichen. | Für Benutzer- und Rollenabfragen durch den Stud.IP-Provider erforderlich. |
+| **Ingest** | Der Stud.IP-Server muss den ermittelten Ingest-Endpunkt erreichen; für direkte Browseruploads und Studio muss dieser auch aus den Benutzerbrowsern erreichbar sein. | Erforderlich, wenn der Knoten Stud.IP-Benutzer authentifiziert bzw. deren Rollen über den Provider auflöst, insbesondere bei direkten Uploads mit LTI-Anmeldung. |
+| **Worker** | Für reine Verarbeitungsdienste ist kein direkter Zugriff aus Stud.IP oder Benutzerbrowsern erforderlich. | Erforderlich, falls der Worker den Stud.IP-Provider zur Auflösung von Benutzern bzw. Rollen nutzt, etwa bei der Verarbeitung im Benutzerkontext. Die Bezeichnung „Worker“ allein schließt solche Abfragen nicht aus. |
+
+Das Plugin ermittelt Dienstadressen aus der Opencast-Service-Registry. Daher genügt die Freigabe der Admin-Adresse allein nicht, wenn dort andere Hosts für Ingest oder weitere genutzte Dienste angegeben werden. Bei einem Reverse Proxy können diese Dienste über einen gemeinsamen erreichbaren Host bereitgestellt werden; die vom Plugin ermittelten und an Browser ausgegebenen URLs müssen dazu passen. Die Ermittlung des Ingest-Endpunkts beschreibt auch die [Opencast-Dokumentation](https://docs.opencast.org/r/17.x/developer/architecture/capture-agent/capture-agent/).
+
+Falls Wiedergabe und Medienauslieferung auf einem separaten **Präsentationsserver** liegen, müssen die Browser diesen ebenfalls erreichen. Nutzt er den Stud.IP-Provider, benötigt auch er Zugriff auf Stud.IP. Bei kombinierten Knoten, etwa Admin mit Präsentation, gelten die Anforderungen beider Dienste.
+
+**Zertifikatsvertrauen und Provider-Konfiguration auf jedem Knoten einrichten, der Stud.IP-Benutzer oder -Rollen auflöst.** Ein Zertifikatsimport auf dem Admin-Node gilt nicht automatisch für Ingest, Worker oder Präsentationsserver. Die internen Verbindungen zwischen den Opencast-Knoten müssen zusätzlich gemäß der jeweiligen Opencast-Installation freigegeben sein.
+
 Im Testbetrieb kann Stud.IP auch per HTTP auf Opencast zugreifen, üblicherweise über Port 80. Auch der Provider unterstützt eine `http://`-URL für Stud.IP, sofern Server und vorgeschaltete Proxys HTTP zulassen. Dabei werden unter anderem API-Token unverschlüsselt übertragen; HTTP daher nur in abgeschotteten Testumgebungen verwenden.
 
 Bei HTTPS muss insbesondere das Stud.IP-Zertifikat von der Java-Laufzeit von Opencast als vertrauenswürdig anerkannt werden. Ein selbst signiertes Zertifikat wird ohne zusätzlich eingerichtetes Vertrauen abgelehnt. Ebenso muss Stud.IP dem Opencast-Zertifikat vertrauen.
